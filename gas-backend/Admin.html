@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Dashboard — Quản lý Lưu trữ Tập trung</title>
+  <?!= include('Styles'); ?>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div>
+        <h1>Quản trị Lưu trữ Tập trung (Google Sheets &amp; Drive)</h1>
+        <p class="subtitle">8 phân hệ điều hành chuẩn hóa</p>
+      </div>
+      <button onclick="runGasAction('initDatabase')" class="btn-primary">Khởi tạo CSDL</button>
+    </header>
+
+    <nav class="tabbar" id="gasAdminTabs">
+      <button data-tab="overview" class="active">Tổng quan</button>
+      <button data-tab="sheets">Google Sheets</button>
+      <button data-tab="drive">Google Drive</button>
+      <button data-tab="modules">Phân hệ</button>
+      <button data-tab="files">Quản lý tệp</button>
+      <button data-tab="backup">Sao lưu &amp; Phục hồi</button>
+      <button data-tab="users">Người dùng &amp; Quyền</button>
+      <button data-tab="logs">Nhật ký hệ thống</button>
+    </nav>
+
+    <section id="tabContent" class="card"></section>
+  </main>
+  <script>window.__INITIAL_STATE__ = <?!= initialState ?>;</script>
+  <?!= include('Scripts'); ?>
+</body>
+</html>

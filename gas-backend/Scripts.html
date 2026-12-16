@@ -1,0 +1,55 @@
+<script>
+  var gasSessionToken = '';
+
+  function callGasServer(action, payload) {
+    return new Promise(function (resolve, reject) {
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(resolve)
+          .withFailureHandler(function (err) { reject(new Error(err && err.message ? err.message : String(err))); })
+          .apiCallFromClient(action, payload || {}, gasSessionToken);
+      } else {
+        reject(new Error('google.script.run chỉ hoạt động trong môi trường Google Apps Script.'));
+      }
+    });
+  }
+
+  function handleGasLogin(e) {
+    e.preventDefault();
+    var email = document.getElementById('loginEmail').value;
+    var password = document.getElementById('loginPassword').value;
+    callGasServer('login', { email: email, password: password })
+      .then(function (res) {
+        gasSessionToken = res.token;
+        document.getElementById('userBadge').textContent = res.user.displayName + ' (' + res.user.role + ')';
+        document.getElementById('loginPanel').classList.add('hidden');
+        document.getElementById('workspacePanel').classList.remove('hidden');
+        loadGasOverview();
+      })
+      .catch(function (err) {
+        var box = document.getElementById('loginError');
+        box.textContent = err.message;
+        box.classList.remove('hidden');
+      });
+  }
+
+  function loadGasOverview() {
+    callGasServer('systemOverview', {})
+      .then(function (res) {
+        var grid = document.getElementById('overviewGrid');
+        if (!grid) return;
+        grid.innerHTML =
+          '<div class="stat-box"><div>Trang tính</div><strong>' + res.sheetCount + '</strong></div>' +
+          '<div class="stat-box"><div>Tổng bản ghi</div><strong>' + res.totalRecords + '</strong></div>' +
+          '<div class="stat-box"><div>Tệp Drive</div><strong>' + res.totalFiles + '</strong></div>' +
+          '<div class="stat-box"><div>Google Drive</div><strong>' + (res.driveConnected ? 'Đã kết nối' : 'Chưa kết nối') + '</strong></div>';
+      });
+  }
+
+  function runGasAction(action, payload) {
+    return callGasServer(action, payload).then(function (res) {
+      loadGasOverview();
+      return res;
+    });
+  }
+</script>

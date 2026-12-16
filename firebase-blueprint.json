@@ -1,0 +1,921 @@
+{
+  "entities": {
+    "UnitConfig": {
+      "title": "UnitConfig",
+      "description": "Configurable commune agency or grassroots Party cell synced across tasks, targets, users, and rankings.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "pattern": "^[A-Za-z0-9_\\-]+$",
+          "description": "Unique unit code such as UBND-XA or CB-TA-RUNG"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160,
+          "description": "Official display name of the commune unit or Party cell"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["commune", "party_cell"],
+          "description": "Whether the unit is a commune agency or grassroots Party cell"
+        },
+        "isFocalAgency": {
+          "type": "boolean",
+          "description": "Whether this unit serves as a focal advisory agency (cơ quan đầu mối)"
+        },
+        "headName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Name of the unit head or Party cell secretary"
+        },
+        "headTitle": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Title of the unit head"
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Display sequence order"
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this unit is currently active in assignment dropdowns"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of creating administrator"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp"
+        }
+      },
+      "required": [
+        "code",
+        "name",
+        "category",
+        "isFocalAgency",
+        "headName",
+        "headTitle",
+        "sortOrder",
+        "active",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Official task assigned by the Provincial or Commune Party Committee to commune units or Party cells.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "pattern": "^[A-Za-z0-9_\\-\\.]+$",
+          "description": "Task identifier code such as NV-BTV-01"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 1000,
+          "description": "Full content description of the assigned task"
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Issuing body (e.g. Ban Thường vụ Đảng ủy, Ban Thường vụ Tỉnh ủy)"
+        },
+        "documentRef": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Reference official dispatch number and date"
+        },
+        "attachmentName": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Attached official PDF/DOCX filename"
+        },
+        "field": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Domain / sector (e.g. Kinh tế - xã hội)"
+        },
+        "unitId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Document ID of the lead unit in /units"
+        },
+        "leadUnit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Lead implementing agency or Party cell"
+        },
+        "unitCategory": {
+          "type": "string",
+          "enum": ["commune", "party_cell"],
+          "description": "Whether leadUnit is a commune agency or grassroots Party cell"
+        },
+        "assigneeUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Optional UID of assigned official inside the unit"
+        },
+        "assigneeName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Display name of assigned official"
+        },
+        "coordinatingUnits": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Coordinating agencies"
+        },
+        "focalAgency": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Focal advisory agency (cơ quan đầu mối)"
+        },
+        "primaryLeader": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Primary Standing Committee member overseeing the task"
+        },
+        "leaderRole": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Role of primary leader"
+        },
+        "secondaryLeaders": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Coordinating leaders"
+        },
+        "weight": {
+          "type": "number",
+          "description": "Priority weight (1=Thường xuyên, 2=Trọng tâm, 3=Đột xuất)"
+        },
+        "deadline": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+          "description": "Target completion date YYYY-MM-DD or empty if unspecified"
+        },
+        "completedDate": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+          "description": "Actual completion date YYYY-MM-DD"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["in_progress", "completed", "paused"],
+          "description": "Stored lifecycle status"
+        },
+        "progress": {
+          "type": "number",
+          "description": "Completion percentage from 0 to 100"
+        },
+        "resultSummary": {
+          "type": "string",
+          "maxLength": 1500,
+          "description": "Latest implementation report and result summary"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who created/owns this record"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-modified timestamp"
+        }
+      },
+      "required": [
+        "code",
+        "title",
+        "source",
+        "documentRef",
+        "attachmentName",
+        "field",
+        "unitId",
+        "leadUnit",
+        "unitCategory",
+        "assigneeUid",
+        "assigneeName",
+        "coordinatingUnits",
+        "focalAgency",
+        "primaryLeader",
+        "leaderRole",
+        "secondaryLeaders",
+        "weight",
+        "deadline",
+        "completedDate",
+        "status",
+        "progress",
+        "resultSummary",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Target": {
+      "title": "Target",
+      "description": "Development indicator across Socio-Economic (KT-XH), Resolution 57, Party Member Recruitment, and Public Investment.",
+      "type": "object",
+      "properties": {
+        "category": {
+          "type": "string",
+          "enum": ["kt_xh", "nq_57", "ket_nap", "dau_tu_cong"],
+          "description": "Target category tab"
+        },
+        "periodType": {
+          "type": "string",
+          "enum": ["term", "annual", "adhoc"],
+          "description": "Target period tier: term (Nhiệm kỳ), annual (Năm), or adhoc (Đột xuất, phát sinh)"
+        },
+        "periodLabel": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Flexible milestone label such as Nhiệm kỳ 2025-2030, Năm 2026, or Đợt cao điểm Q4/2026"
+        },
+        "sourceDocument": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Source resolution, plan, or report reference assigning or updating this target"
+        },
+        "orderIndex": {
+          "type": "number",
+          "description": "Display sequence number"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 300,
+          "description": "Indicator or project title"
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Unit of measure"
+        },
+        "planValue": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Planned target display text"
+        },
+        "actualValue": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Achieved result display text"
+        },
+        "planNumeric": {
+          "type": "number",
+          "description": "Numeric plan value for percentage calculation"
+        },
+        "actualNumeric": {
+          "type": "number",
+          "description": "Numeric achieved value for percentage calculation"
+        },
+        "unitId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Document ID of the responsible unit in /units"
+        },
+        "leadUnit": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Responsible unit or Party cell"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Additional notes or remarks"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the record owner"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp"
+        }
+      },
+      "required": [
+        "category",
+        "orderIndex",
+        "name",
+        "unit",
+        "planValue",
+        "actualValue",
+        "planNumeric",
+        "actualNumeric",
+        "unitId",
+        "leadUnit",
+        "note",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable audit trail recording task, target, unit, and user updates.",
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Related task, target, or config document ID"
+        },
+        "taskCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Related code such as NV-BTV-01"
+        },
+        "actionType": {
+          "type": "string",
+          "enum": ["create", "update", "complete", "delete", "target_update", "config_update"],
+          "description": "Action classification"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 800,
+          "description": "Human-readable audit description"
+        },
+        "statusLabel": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Snapshot status and progress label"
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Name of official performing the action"
+        },
+        "unitId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Related unit ID for unit-scoped activity feeds"
+        },
+        "unitName": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Related unit display name"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the actor/owner"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        }
+      },
+      "required": [
+        "taskId",
+        "taskCode",
+        "actionType",
+        "summary",
+        "statusLabel",
+        "actorName",
+        "unitId",
+        "unitName",
+        "ownerId",
+        "createdAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account metadata isolated to the owner or admin.",
+      "type": "object",
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Full display name"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Verified account email"
+        },
+        "department": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Legacy department field mirrored from unitName"
+        },
+        "unitId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Assigned unit document ID in /units"
+        },
+        "unitName": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Assigned unit display name"
+        },
+        "jobTitle": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Official job title or position"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["member", "unit_leader", "leader", "admin"],
+          "description": "Primary (highest-priority) access role (member=Chuyên viên, unit_leader=Lãnh đạo đơn vị chuyên môn, leader=Lãnh đạo Đảng ủy, admin=Quản trị viên)"
+        },
+        "roles": {
+          "type": "array",
+          "description": "Bounded list (1..4) of roles assigned to this account; permissions are the union of all assigned roles"
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether account access is active"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp"
+        }
+      },
+      "required": [
+        "displayName",
+        "email",
+        "department",
+        "unitId",
+        "unitName",
+        "jobTitle",
+        "role",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserInvite": {
+      "title": "UserInvite",
+      "description": "Admin-provisioned pre-assignment keyed by SHA-256 hash of lowercase email.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Lowercase Google account email"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Pre-configured official display name"
+        },
+        "unitId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Pre-assigned unit ID in /units"
+        },
+        "unitName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Pre-assigned unit display name"
+        },
+        "jobTitle": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Pre-assigned job title"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["member", "unit_leader", "leader", "admin"],
+          "description": "Primary intended access role (member, unit_leader, leader, or admin)"
+        },
+        "roles": {
+          "type": "array",
+          "description": "Bounded list (1..4) of intended roles pre-assigned to this invite"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "claimed"],
+          "description": "Whether the invited user has signed in and claimed this assignment"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of inviting admin"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp"
+        }
+      },
+      "required": [
+        "email",
+        "displayName",
+        "unitId",
+        "unitName",
+        "jobTitle",
+        "role",
+        "status",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Trusted admin role assignment document keyed by UID.",
+      "type": "object",
+      "properties": {
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "UID of granting admin"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server grant timestamp"
+        }
+      },
+      "required": ["grantedBy", "createdAt"]
+    },
+    "StorageConfig": {
+      "title": "StorageConfig",
+      "description": "Admin-only non-secret configuration and sync status for Google Sheets, Google Drive, and Supabase.",
+      "type": "object",
+      "properties": {
+        "googleSheets": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "spreadsheetId": { "type": "string", "maxLength": 160 },
+            "spreadsheetTitle": { "type": "string", "maxLength": 200 },
+            "tasksSheetName": { "type": "string", "minLength": 1, "maxLength": 80 },
+            "targetsSheetName": { "type": "string", "minLength": 1, "maxLength": 80 },
+            "logsSheetName": { "type": "string", "minLength": 1, "maxLength": 80 },
+            "linkedAccountEmail": { "type": "string", "maxLength": 160 },
+            "lastSyncAtIso": { "type": "string", "maxLength": 40 },
+            "lastSyncCount": { "type": "number" }
+          },
+          "required": [
+            "enabled",
+            "spreadsheetId",
+            "spreadsheetTitle",
+            "tasksSheetName",
+            "targetsSheetName",
+            "logsSheetName",
+            "lastSyncAtIso",
+            "lastSyncCount"
+          ]
+        },
+        "googleDrive": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "rootFolderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+            "rootFolderId": { "type": "string", "maxLength": 160 },
+            "docsFolderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+            "docsFolderId": { "type": "string", "maxLength": 160 },
+            "backupsFolderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+            "backupsFolderId": { "type": "string", "maxLength": 160 },
+            "autoArchiveAiDocs": { "type": "boolean" },
+            "linkedAccountEmail": { "type": "string", "maxLength": 160 },
+            "lastTestAtIso": { "type": "string", "maxLength": 40 },
+            "lastSyncAtIso": { "type": "string", "maxLength": 40 },
+            "lastBackupFileName": { "type": "string", "maxLength": 200 },
+            "lastBackupFileUrl": { "type": "string", "maxLength": 400 }
+          },
+          "required": [
+            "enabled",
+            "rootFolderName",
+            "rootFolderId",
+            "docsFolderName",
+            "docsFolderId",
+            "backupsFolderName",
+            "backupsFolderId",
+            "autoArchiveAiDocs",
+            "lastTestAtIso",
+            "lastSyncAtIso",
+            "lastBackupFileName",
+            "lastBackupFileUrl"
+          ]
+        },
+        "supabase": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "projectUrl": { "type": "string", "maxLength": 300 },
+            "schemaName": { "type": "string", "minLength": 1, "maxLength": 64 },
+            "tasksTable": { "type": "string", "minLength": 1, "maxLength": 64 },
+            "targetsTable": { "type": "string", "minLength": 1, "maxLength": 64 },
+            "unitsTable": { "type": "string", "minLength": 1, "maxLength": 64 },
+            "logsTable": { "type": "string", "minLength": 1, "maxLength": 64 },
+            "accountLabel": { "type": "string", "maxLength": 120 },
+            "lastTestAtIso": { "type": "string", "maxLength": 40 },
+            "lastSyncAtIso": { "type": "string", "maxLength": 40 },
+            "lastSyncCount": { "type": "number" }
+          },
+          "required": [
+            "enabled",
+            "projectUrl",
+            "schemaName",
+            "tasksTable",
+            "targetsTable",
+            "unitsTable",
+            "logsTable",
+            "lastTestAtIso",
+            "lastSyncAtIso",
+            "lastSyncCount"
+          ]
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["googleSheets", "googleDrive", "supabase", "ownerId", "createdAt", "updatedAt"]
+    },
+    "HeroDisplayConfig": {
+      "title": "HeroDisplayConfig",
+      "description": "Admin-managed frosted-glass styling and per-slide photo framing settings for the Overview hero banner, shared across all active accounts.",
+      "type": "object",
+      "properties": {
+        "glassBlurPx": {
+          "type": "number",
+          "description": "Backdrop blur radius in pixels (0 to 28)"
+        },
+        "glassOpacity": {
+          "type": "number",
+          "description": "Frosted glass surface opacity percentage (35 to 96)"
+        },
+        "scrimOpacity": {
+          "type": "number",
+          "description": "Background photo edge scrim darkness percentage (0 to 70)"
+        },
+        "slideCropsJson": {
+          "type": "string",
+          "maxLength": 6000,
+          "description": "Compact JSON map of per-slide framing overrides (posX, posY, zoom)"
+        },
+        "hiddenSlideIds": {
+          "type": "array",
+          "description": "Bounded list (max 24) of built-in hero slide IDs soft-deleted by administrators"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of administrator who created the configuration"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp"
+        }
+      },
+      "required": [
+        "glassBlurPx",
+        "glassOpacity",
+        "scrimOpacity",
+        "slideCropsJson",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HeroSlide": {
+      "title": "HeroSlide",
+      "description": "Admin-uploaded compressed photo for the Overview hero banner slideshow, synced to all verified active accounts.",
+      "type": "object",
+      "properties": {
+        "alt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Descriptive Vietnamese caption for the uploaded photo"
+        },
+        "imageDataUrl": {
+          "type": "string",
+          "minLength": 30,
+          "maxLength": 380000,
+          "description": "Client-compressed WebP or JPEG data URI optimized for hero display"
+        },
+        "objectPosition": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "description": "Default focal point CSS object-position value such as 50% 50%"
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this custom uploaded hero slide is active in the shared slideshow"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of administrator who uploaded this photo"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp"
+        }
+      },
+      "required": [
+        "alt",
+        "imageDataUrl",
+        "objectPosition",
+        "active",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UnitDirectory": {
+      "title": "UnitDirectory",
+      "description": "Non-PII internal colleague directory (excludes email) so Party leaders and Unit Leaders can assign tasks to specialists accurately.",
+      "type": "object",
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Official display name"
+        },
+        "unitId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Assigned unit document ID in /units"
+        },
+        "unitName": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Assigned unit display name"
+        },
+        "jobTitle": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Official job title or position"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["member", "unit_leader", "leader", "admin"],
+          "description": "Primary account access role"
+        },
+        "roles": {
+          "type": "array",
+          "description": "Bounded list (1..4) of assigned account roles"
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether account is active"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp"
+        }
+      },
+      "required": [
+        "displayName",
+        "unitId",
+        "unitName",
+        "jobTitle",
+        "role",
+        "active",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/units/{unitId}": {
+      "schema": { "$ref": "#/entities/UnitConfig" },
+      "description": "Configurable commune agencies and grassroots Party cells"
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/Task" },
+      "description": "Assigned tasks tracked by the Party Committee of Huong Lap commune"
+    },
+    "/targets/{targetId}": {
+      "schema": { "$ref": "#/entities/Target" },
+      "description": "Socio-economic, Resolution 57, Party recruitment, and public investment targets"
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Immutable audit trail of task, target, and configuration changes"
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private authenticated user profiles with strict PII owner/admin isolation"
+    },
+    "/userInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/UserInvite" },
+      "description": "Pre-configured unit and role assignments matched on first verified sign-in"
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Server-managed or admin-managed administrator grant records"
+    },
+    "/storageConfigs/{configId}": {
+      "schema": { "$ref": "#/entities/StorageConfig" },
+      "description": "Admin-only external storage integration settings and sync status"
+    },
+    "/heroDisplayConfigs/{configId}": {
+      "schema": { "$ref": "#/entities/HeroDisplayConfig" },
+      "description": "Shared Overview hero banner frosted-glass, hidden built-in slide IDs, and per-slide framing settings managed by administrators"
+    },
+    "/heroSlides/{slideId}": {
+      "schema": { "$ref": "#/entities/HeroSlide" },
+      "description": "Admin-uploaded custom hero banner photos synced to all active verified accounts"
+    },
+    "/unitDirectory/{userId}": {
+      "schema": { "$ref": "#/entities/UnitDirectory" },
+      "description": "Non-PII colleague directory scoped by role/unit for task specialist assignment"
+    }
+  }
+}

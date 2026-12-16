@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hệ thống Lưu trữ Tập trung</title>
+  <?!= include('Styles'); ?>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div>
+        <h1>Cổng Truy cập Lưu trữ Tập trung</h1>
+        <p class="subtitle">Google Sheets Database &amp; Google Drive Storage</p>
+      </div>
+      <div id="userBadge" class="badge">Chưa đăng nhập</div>
+    </header>
+
+    <section id="loginPanel" class="card">
+      <h2>Đăng nhập hệ thống</h2>
+      <form id="loginForm" onsubmit="handleGasLogin(event)">
+        <label>Tài khoản / Email</label>
+        <input id="loginEmail" type="text" required placeholder="admin@huonglap.gov.vn" />
+        <label>Mật khẩu</label>
+        <input id="loginPassword" type="password" required placeholder="Nhập mật khẩu" />
+        <button type="submit" class="btn-primary">Đăng nhập</button>
+      </form>
+      <div id="loginError" class="alert hidden"></div>
+    </section>
+
+    <section id="workspacePanel" class="card hidden">
+      <div class="row-between">
+        <h2>Tình trạng kết nối</h2>
+        <button onclick="loadGasOverview()" class="btn-secondary">Làm mới</button>
+      </div>
+      <div id="overviewGrid" class="stats-grid"></div>
+    </section>
+  </main>
+  <script>window.__INITIAL_STATE__ = <?!= initialState ?>;</script>
+  <?!= include('Scripts'); ?>
+</body>
+</html>

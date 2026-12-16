@@ -1,0 +1,915 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOptionalId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]*$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function hasUserProfile() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function profileHasRole(profile, targetRole) {
+      return profile.role == targetRole ||
+        ('roles' in profile && profile.roles is list && targetRole in profile.roles);
+    }
+
+    function sameRoles(a, b) {
+      return (!('roles' in a) && !('roles' in b)) ||
+        (('roles' in a) && ('roles' in b) && a.roles == b.roles);
+    }
+
+    function isValidRolesList(roles) {
+      return roles is list
+        && roles.size() >= 1
+        && roles.size() <= 4
+        && roles.hasOnly(['member', 'unit_leader', 'leader', 'admin']);
+    }
+
+    function isValidOptionalRoles(data) {
+      return !('roles' in data) || (
+        isValidRolesList(data.roles)
+        && data.role in data.roles
+      );
+    }
+
+    function isRootAdmin() {
+      return isVerifiedUser() && request.auth.token.email.lower() == 'tkien170298888@gmail.com';
+    }
+
+    function isActiveAccount() {
+      return isVerifiedUser() && (
+        isRootAdmin() ||
+        !hasUserProfile() ||
+        userProfile().active == true
+      );
+    }
+
+    function isPartyOfficeUnit(unitId, unitName) {
+      return (unitId is string && unitId == 'unit_xa_03') ||
+        (unitName is string && unitName.lower() == 'văn phòng đảng ủy');
+    }
+
+    function isPartyOfficeLeader() {
+      return isVerifiedUser()
+        && hasUserProfile()
+        && userProfile().active == true
+        && profileHasRole(userProfile(), 'unit_leader')
+        && isPartyOfficeUnit(userProfile().unitId, userProfile().unitName);
+    }
+
+    function isAdmin() {
+      return isRootAdmin() || (
+        isVerifiedUser()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && (!hasUserProfile() || userProfile().active == true)
+      ) || isPartyOfficeLeader();
+    }
+
+    function isActiveLeader() {
+      return isVerifiedUser()
+        && hasUserProfile()
+        && userProfile().active == true
+        && profileHasRole(userProfile(), 'leader');
+    }
+
+    function isActiveUnitLeader() {
+      return isVerifiedUser()
+        && hasUserProfile()
+        && userProfile().active == true
+        && profileHasRole(userProfile(), 'unit_leader')
+        && userProfile().unitId is string
+        && userProfile().unitId.size() > 0;
+    }
+
+    function isUnitLeaderOfUnit(unitId, leadUnit) {
+      return isActiveUnitLeader() && (
+        (unitId is string && unitId.size() > 0 && unitId == userProfile().unitId) ||
+        (leadUnit is string && leadUnit.size() > 0 && leadUnit == userProfile().unitName)
+      );
+    }
+
+    function isActiveMember() {
+      return isVerifiedUser()
+        && hasUserProfile()
+        && userProfile().active == true
+        && userProfile().unitId is string
+        && userProfile().unitId.size() > 0;
+    }
+
+    function isMemberOfUnit(unitId, leadUnit) {
+      return isActiveMember() && (
+        (unitId is string && unitId.size() > 0 && unitId == userProfile().unitId) ||
+        (leadUnit is string && leadUnit.size() > 0 && leadUnit == userProfile().unitName)
+      );
+    }
+
+    function isValidDateString(val) {
+      return val is string && val.size() <= 20 && val.matches('^(\\d{4}-\\d{2}-\\d{2})?$');
+    }
+
+    function isValidUnitConfig(data) {
+      return data.keys().hasAll([
+          'code', 'name', 'category', 'isFocalAgency',
+          'headName', 'headTitle', 'sortOrder', 'active',
+          'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'name', 'category', 'isFocalAgency',
+          'headName', 'headTitle', 'sortOrder', 'active',
+          'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 40 && data.code.matches('^[A-Za-z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 160
+        && data.category is string && data.category in ['commune', 'party_cell']
+        && data.isFocalAgency is bool
+        && data.headName is string && data.headName.size() <= 120
+        && data.headTitle is string && data.headTitle.size() <= 120
+        && data.sortOrder is number && data.sortOrder >= 1 && data.sortOrder <= 500
+        && data.active is bool
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll([
+          'code', 'title', 'source', 'documentRef', 'attachmentName',
+          'field', 'unitId', 'leadUnit', 'unitCategory', 'assigneeUid', 'assigneeName',
+          'coordinatingUnits', 'focalAgency', 'primaryLeader', 'leaderRole',
+          'secondaryLeaders', 'weight', 'deadline', 'completedDate', 'status',
+          'progress', 'resultSummary', 'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'title', 'source', 'documentRef', 'attachmentName',
+          'field', 'unitId', 'leadUnit', 'unitCategory', 'assigneeUid', 'assigneeName',
+          'coordinatingUnits', 'focalAgency', 'primaryLeader', 'leaderRole',
+          'secondaryLeaders', 'weight', 'deadline', 'completedDate', 'status',
+          'progress', 'resultSummary', 'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 40 && data.code.matches('^[A-Za-z0-9_\\-\\.]+$')
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 1000
+        && data.source is string && data.source.size() >= 1 && data.source.size() <= 120
+        && data.documentRef is string && data.documentRef.size() <= 200
+        && data.attachmentName is string && data.attachmentName.size() <= 240
+        && data.field is string && data.field.size() >= 1 && data.field.size() <= 120
+        && isValidOptionalId(data.unitId)
+        && data.leadUnit is string && data.leadUnit.size() >= 1 && data.leadUnit.size() <= 160
+        && data.unitCategory is string && data.unitCategory in ['commune', 'party_cell']
+        && isValidOptionalId(data.assigneeUid)
+        && data.assigneeName is string && data.assigneeName.size() <= 120
+        && data.coordinatingUnits is string && data.coordinatingUnits.size() <= 300
+        && data.focalAgency is string && data.focalAgency.size() <= 160
+        && data.primaryLeader is string && data.primaryLeader.size() >= 1 && data.primaryLeader.size() <= 120
+        && data.leaderRole is string && data.leaderRole.size() <= 80
+        && data.secondaryLeaders is string && data.secondaryLeaders.size() <= 300
+        && data.weight is number && data.weight >= 1 && data.weight <= 3
+        && isValidDateString(data.deadline)
+        && isValidDateString(data.completedDate)
+        && data.status is string && data.status in ['in_progress', 'completed', 'paused']
+        && data.progress is number && data.progress >= 0 && data.progress <= 100
+        && data.resultSummary is string && data.resultSummary.size() <= 1500
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTarget(data) {
+      return data.keys().hasAll([
+          'category', 'orderIndex', 'name', 'unit', 'planValue',
+          'actualValue', 'planNumeric', 'actualNumeric', 'unitId', 'leadUnit',
+          'note', 'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'category', 'periodType', 'periodLabel', 'sourceDocument',
+          'orderIndex', 'name', 'unit', 'planValue',
+          'actualValue', 'planNumeric', 'actualNumeric', 'unitId', 'leadUnit',
+          'note', 'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && data.category is string && data.category in ['kt_xh', 'nq_57', 'ket_nap', 'dau_tu_cong']
+        && (!('periodType' in data) || (data.periodType is string && data.periodType in ['term', 'annual', 'adhoc']))
+        && (!('periodLabel' in data) || (data.periodLabel is string && data.periodLabel.size() <= 80))
+        && (!('sourceDocument' in data) || (data.sourceDocument is string && data.sourceDocument.size() <= 200))
+        && data.orderIndex is number && data.orderIndex >= 1 && data.orderIndex <= 500
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 300
+        && data.unit is string && data.unit.size() <= 100
+        && data.planValue is string && data.planValue.size() <= 200
+        && data.actualValue is string && data.actualValue.size() <= 200
+        && data.planNumeric is number && data.planNumeric >= 0
+        && data.actualNumeric is number && data.actualNumeric >= 0
+        && isValidOptionalId(data.unitId)
+        && data.leadUnit is string && data.leadUnit.size() <= 160
+        && data.note is string && data.note.size() <= 500
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll([
+          'taskId', 'taskCode', 'actionType', 'summary',
+          'statusLabel', 'actorName', 'unitId', 'unitName', 'ownerId', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'taskId', 'taskCode', 'actionType', 'summary',
+          'statusLabel', 'actorName', 'unitId', 'unitName', 'ownerId', 'createdAt'
+        ])
+        && isValidOptionalId(data.taskId)
+        && data.taskCode is string && data.taskCode.size() >= 1 && data.taskCode.size() <= 60
+        && data.actionType is string && data.actionType in ['create', 'update', 'complete', 'delete', 'target_update', 'config_update']
+        && data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 800
+        && data.statusLabel is string && data.statusLabel.size() <= 80
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120
+        && isValidOptionalId(data.unitId)
+        && data.unitName is string && data.unitName.size() <= 160
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'displayName', 'email', 'department', 'unitId', 'unitName',
+          'jobTitle', 'role', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'displayName', 'email', 'department', 'unitId', 'unitName',
+          'jobTitle', 'role', 'roles', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.department is string && data.department.size() <= 160
+        && isValidOptionalId(data.unitId)
+        && data.unitName is string && data.unitName.size() <= 160
+        && data.jobTitle is string && data.jobTitle.size() <= 120
+        && data.role is string && data.role in ['member', 'unit_leader', 'leader', 'admin']
+        && isValidOptionalRoles(data)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserInvite(data) {
+      return data.keys().hasAll([
+          'email', 'displayName', 'unitId', 'unitName',
+          'jobTitle', 'role', 'status', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'email', 'displayName', 'unitId', 'unitName',
+          'jobTitle', 'role', 'roles', 'status', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && isValidId(data.unitId)
+        && data.unitName is string && data.unitName.size() >= 1 && data.unitName.size() <= 160
+        && data.jobTitle is string && data.jobTitle.size() <= 120
+        && data.role is string && data.role in ['member', 'unit_leader', 'leader', 'admin']
+        && isValidOptionalRoles(data)
+        && data.status is string && data.status in ['pending', 'claimed']
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUnitDirectory(data) {
+      return data.keys().hasAll([
+          'displayName', 'unitId', 'unitName', 'jobTitle', 'role', 'active', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'displayName', 'unitId', 'unitName', 'jobTitle', 'role', 'roles', 'active', 'updatedAt'
+        ])
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && isValidOptionalId(data.unitId)
+        && data.unitName is string && data.unitName.size() <= 160
+        && data.jobTitle is string && data.jobTitle.size() <= 120
+        && data.role is string && data.role in ['member', 'unit_leader', 'leader', 'admin']
+        && isValidOptionalRoles(data)
+        && data.active is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminGrant(data) {
+      return data.keys().hasAll(['grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['grantedBy', 'createdAt'])
+        && data.grantedBy is string && isValidId(data.grantedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSqlIdentifier(val) {
+      return val is string && val.size() >= 1 && val.size() <= 64 && val.matches('^[a-zA-Z_][a-zA-Z0-9_]*$');
+    }
+
+    function isValidStorageConfig(data) {
+      return data.keys().hasAll(['googleSheets', 'googleDrive', 'supabase', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['googleSheets', 'googleDrive', 'supabase', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.googleSheets is map
+        && data.googleSheets.keys().hasAll([
+          'enabled', 'spreadsheetId', 'spreadsheetTitle',
+          'tasksSheetName', 'targetsSheetName', 'logsSheetName',
+          'lastSyncAtIso', 'lastSyncCount'
+        ])
+        && data.googleSheets.keys().hasOnly([
+          'enabled', 'spreadsheetId', 'spreadsheetTitle',
+          'tasksSheetName', 'targetsSheetName', 'logsSheetName',
+          'linkedAccountEmail', 'lastSyncAtIso', 'lastSyncCount'
+        ])
+        && data.googleSheets.enabled is bool
+        && data.googleSheets.spreadsheetId is string && data.googleSheets.spreadsheetId.size() <= 160
+        && data.googleSheets.spreadsheetTitle is string && data.googleSheets.spreadsheetTitle.size() <= 200
+        && data.googleSheets.tasksSheetName is string && data.googleSheets.tasksSheetName.size() >= 1 && data.googleSheets.tasksSheetName.size() <= 80
+        && data.googleSheets.targetsSheetName is string && data.googleSheets.targetsSheetName.size() >= 1 && data.googleSheets.targetsSheetName.size() <= 80
+        && data.googleSheets.logsSheetName is string && data.googleSheets.logsSheetName.size() >= 1 && data.googleSheets.logsSheetName.size() <= 80
+        && (!('linkedAccountEmail' in data.googleSheets) || (data.googleSheets.linkedAccountEmail is string && data.googleSheets.linkedAccountEmail.size() <= 160))
+        && data.googleSheets.lastSyncAtIso is string && data.googleSheets.lastSyncAtIso.size() <= 40
+        && data.googleSheets.lastSyncCount is number && data.googleSheets.lastSyncCount >= 0 && data.googleSheets.lastSyncCount <= 100000
+        && data.googleDrive is map
+        && data.googleDrive.keys().hasAll([
+          'enabled', 'rootFolderName', 'rootFolderId',
+          'docsFolderName', 'docsFolderId',
+          'backupsFolderName', 'backupsFolderId',
+          'autoArchiveAiDocs', 'lastTestAtIso', 'lastSyncAtIso',
+          'lastBackupFileName', 'lastBackupFileUrl'
+        ])
+        && data.googleDrive.keys().hasOnly([
+          'enabled', 'rootFolderName', 'rootFolderId',
+          'docsFolderName', 'docsFolderId',
+          'backupsFolderName', 'backupsFolderId',
+          'autoArchiveAiDocs', 'linkedAccountEmail', 'lastTestAtIso', 'lastSyncAtIso',
+          'lastBackupFileName', 'lastBackupFileUrl'
+        ])
+        && data.googleDrive.enabled is bool
+        && data.googleDrive.rootFolderName is string && data.googleDrive.rootFolderName.size() >= 1 && data.googleDrive.rootFolderName.size() <= 80
+        && data.googleDrive.rootFolderId is string && data.googleDrive.rootFolderId.size() <= 160
+        && data.googleDrive.docsFolderName is string && data.googleDrive.docsFolderName.size() >= 1 && data.googleDrive.docsFolderName.size() <= 80
+        && data.googleDrive.docsFolderId is string && data.googleDrive.docsFolderId.size() <= 160
+        && data.googleDrive.backupsFolderName is string && data.googleDrive.backupsFolderName.size() >= 1 && data.googleDrive.backupsFolderName.size() <= 80
+        && data.googleDrive.backupsFolderId is string && data.googleDrive.backupsFolderId.size() <= 160
+        && data.googleDrive.autoArchiveAiDocs is bool
+        && (!('linkedAccountEmail' in data.googleDrive) || (data.googleDrive.linkedAccountEmail is string && data.googleDrive.linkedAccountEmail.size() <= 160))
+        && data.googleDrive.lastTestAtIso is string && data.googleDrive.lastTestAtIso.size() <= 40
+        && data.googleDrive.lastSyncAtIso is string && data.googleDrive.lastSyncAtIso.size() <= 40
+        && data.googleDrive.lastBackupFileName is string && data.googleDrive.lastBackupFileName.size() <= 200
+        && data.googleDrive.lastBackupFileUrl is string && data.googleDrive.lastBackupFileUrl.size() <= 400
+        && data.supabase is map
+        && data.supabase.keys().hasAll([
+          'enabled', 'projectUrl', 'schemaName',
+          'tasksTable', 'targetsTable', 'unitsTable', 'logsTable',
+          'lastTestAtIso', 'lastSyncAtIso', 'lastSyncCount'
+        ])
+        && data.supabase.keys().hasOnly([
+          'enabled', 'projectUrl', 'schemaName',
+          'tasksTable', 'targetsTable', 'unitsTable', 'logsTable',
+          'accountLabel', 'lastTestAtIso', 'lastSyncAtIso', 'lastSyncCount'
+        ])
+        && data.supabase.enabled is bool
+        && data.supabase.projectUrl is string && data.supabase.projectUrl.size() <= 300
+        && isValidSqlIdentifier(data.supabase.schemaName)
+        && isValidSqlIdentifier(data.supabase.tasksTable)
+        && isValidSqlIdentifier(data.supabase.targetsTable)
+        && isValidSqlIdentifier(data.supabase.unitsTable)
+        && isValidSqlIdentifier(data.supabase.logsTable)
+        && (!('accountLabel' in data.supabase) || (data.supabase.accountLabel is string && data.supabase.accountLabel.size() <= 120))
+        && data.supabase.lastTestAtIso is string && data.supabase.lastTestAtIso.size() <= 40
+        && data.supabase.lastSyncAtIso is string && data.supabase.lastSyncAtIso.size() <= 40
+        && data.supabase.lastSyncCount is number && data.supabase.lastSyncCount >= 0 && data.supabase.lastSyncCount <= 100000
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHeroDisplayConfig(data) {
+      return data.keys().hasAll([
+          'glassBlurPx', 'glassOpacity', 'scrimOpacity', 'slideCropsJson',
+          'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'glassBlurPx', 'glassOpacity', 'scrimOpacity', 'slideCropsJson',
+          'hiddenSlideIds', 'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && data.glassBlurPx is number && data.glassBlurPx >= 0 && data.glassBlurPx <= 28
+        && data.glassOpacity is number && data.glassOpacity >= 35 && data.glassOpacity <= 96
+        && data.scrimOpacity is number && data.scrimOpacity >= 0 && data.scrimOpacity <= 70
+        && data.slideCropsJson is string && data.slideCropsJson.size() <= 6000
+        && (
+          !('hiddenSlideIds' in data) || (
+            data.hiddenSlideIds is list
+            && data.hiddenSlideIds.size() <= 24
+            && (data.hiddenSlideIds.size() == 0 || (data.hiddenSlideIds[0] is string && data.hiddenSlideIds[0].size() <= 40))
+          )
+        )
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHeroSlide(data) {
+      return data.keys().hasAll([
+          'alt', 'imageDataUrl', 'objectPosition', 'active', 'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'alt', 'imageDataUrl', 'objectPosition', 'active', 'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && data.alt is string && data.alt.size() >= 1 && data.alt.size() <= 160
+        && data.imageDataUrl is string && data.imageDataUrl.size() >= 30 && data.imageDataUrl.size() <= 380000
+        && data.imageDataUrl[0:11] == 'data:image/'
+        && data.objectPosition is string && data.objectPosition.size() >= 3 && data.objectPosition.size() <= 24
+        && data.active is bool
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isSafeInviteRoleClaim(inv, unitId, unitName, targetRole) {
+      return (targetRole == 'member' && (
+          profileHasRole(inv, 'member') ||
+          profileHasRole(inv, 'admin') ||
+          (profileHasRole(inv, 'unit_leader') && isPartyOfficeUnit(unitId, unitName))
+        )) ||
+        (targetRole == 'unit_leader' && profileHasRole(inv, 'unit_leader') && !isPartyOfficeUnit(unitId, unitName)) ||
+        (targetRole == 'leader' && profileHasRole(inv, 'leader'));
+    }
+
+    function hasMatchingInvite(email, data) {
+      let invitePath = /databases/$(database)/documents/userInvites/$(email.lower().replace('[^a-z0-9]', '_'));
+      let inv = get(invitePath).data;
+      return exists(invitePath)
+        && inv.email.lower() == email.lower()
+        && inv.status == 'pending'
+        && inv.unitId == data.unitId
+        && inv.unitName == data.unitName
+        && inv.jobTitle == data.jobTitle
+        && isSafeInviteRoleClaim(inv, data.unitId, data.unitName, data.role)
+        && (
+          !('roles' in data) || (
+            !('admin' in data.roles)
+            && (!('leader' in data.roles) || profileHasRole(inv, 'leader'))
+            && (!('unit_leader' in data.roles) || (profileHasRole(inv, 'unit_leader') && !isPartyOfficeUnit(data.unitId, data.unitName)))
+            && (!('member' in data.roles) || (
+              profileHasRole(inv, 'member') ||
+              profileHasRole(inv, 'admin') ||
+              (profileHasRole(inv, 'unit_leader') && isPartyOfficeUnit(data.unitId, data.unitName))
+            ))
+          )
+        );
+    }
+
+    // Collection: /units/{unitId}
+    match /units/{unitId} {
+      allow get: if isValidId(unitId) && (
+        isAdmin() ||
+        existing().active == true
+      );
+      allow list: if isAdmin() || existing().active == true;
+
+      allow create: if isAdmin()
+        && isValidId(unitId)
+        && isValidUnitConfig(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(unitId)
+        && isValidUnitConfig(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'code', 'name', 'category', 'isFocalAgency',
+          'headName', 'headTitle', 'sortOrder', 'active', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(unitId);
+    }
+
+    // Collection: /tasks/{taskId}
+    match /tasks/{taskId} {
+      allow get: if isValidId(taskId) && (
+        existing().status in ['in_progress', 'completed', 'paused'] ||
+        isAdmin() ||
+        isActiveLeader() ||
+        (isActiveAccount() && (existing().ownerId == request.auth.uid || existing().assigneeUid == request.auth.uid)) ||
+        isMemberOfUnit(existing().unitId, existing().leadUnit)
+      );
+
+      allow list: if existing().status in ['in_progress', 'completed', 'paused'] || isAdmin() || isActiveLeader() || (
+        isActiveAccount() && (
+          existing().ownerId == request.auth.uid ||
+          existing().assigneeUid == request.auth.uid ||
+          (isActiveMember() && existing().unitId == userProfile().unitId)
+        )
+      );
+
+      allow create: if (isAdmin() || isActiveLeader())
+        && isValidId(taskId)
+        && isValidTask(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(taskId)
+        && isValidTask(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'code', 'title', 'source', 'documentRef', 'attachmentName',
+            'field', 'unitId', 'leadUnit', 'unitCategory', 'assigneeUid', 'assigneeName',
+            'coordinatingUnits', 'focalAgency', 'primaryLeader', 'leaderRole',
+            'secondaryLeaders', 'weight', 'deadline', 'completedDate', 'status',
+            'progress', 'resultSummary', 'updatedAt'
+          ])) ||
+          (isActiveLeader()
+            && existing().status != 'completed'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'code', 'title', 'source', 'documentRef', 'attachmentName',
+              'field', 'unitId', 'leadUnit', 'unitCategory', 'assigneeUid', 'assigneeName',
+              'coordinatingUnits', 'focalAgency', 'primaryLeader', 'leaderRole',
+              'secondaryLeaders', 'weight', 'deadline', 'completedDate', 'status',
+              'progress', 'resultSummary', 'updatedAt'
+            ])) ||
+          (existing().status != 'completed'
+            && isUnitLeaderOfUnit(existing().unitId, existing().leadUnit)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'assigneeUid', 'assigneeName', 'status', 'progress', 'completedDate', 'resultSummary', 'updatedAt'
+            ])) ||
+          (existing().status != 'completed'
+            && isActiveAccount()
+            && existing().assigneeUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'progress', 'completedDate', 'resultSummary', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isAdmin() && isValidId(taskId);
+    }
+
+    // Collection: /targets/{targetId}
+    match /targets/{targetId} {
+      allow get: if isValidId(targetId) && (
+        existing().category in ['kt_xh', 'nq_57', 'ket_nap', 'dau_tu_cong'] ||
+        isAdmin() ||
+        isActiveLeader() ||
+        (isActiveAccount() && existing().ownerId == request.auth.uid) ||
+        isMemberOfUnit(existing().unitId, existing().leadUnit)
+      );
+
+      allow list: if existing().category in ['kt_xh', 'nq_57', 'ket_nap', 'dau_tu_cong'] || isAdmin() || isActiveLeader() || (
+        isActiveAccount() && (
+          existing().ownerId == request.auth.uid ||
+          (isActiveMember() && existing().unitId == userProfile().unitId)
+        )
+      );
+
+      allow create: if isAdmin()
+        && isValidId(targetId)
+        && isValidTarget(incoming())
+        && incoming().keys().hasAll(['periodType', 'periodLabel', 'sourceDocument'])
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(targetId)
+        && isValidTarget(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'category', 'periodType', 'periodLabel', 'sourceDocument',
+            'orderIndex', 'name', 'unit', 'planValue',
+            'actualValue', 'planNumeric', 'actualNumeric', 'unitId', 'leadUnit',
+            'note', 'updatedAt'
+          ])) ||
+          (isUnitLeaderOfUnit(existing().unitId, existing().leadUnit) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'actualValue', 'actualNumeric', 'note', 'updatedAt'
+          ]))
+        );
+
+      allow delete: if isAdmin() && isValidId(targetId);
+    }
+
+    // Collection: /activityLogs/{logId}
+    match /activityLogs/{logId} {
+      allow get: if isVerifiedUser() && isValidId(logId) && (
+        isAdmin() ||
+        isActiveLeader() ||
+        (isActiveAccount() && (
+          existing().ownerId == request.auth.uid ||
+          (isActiveMember() && existing().unitId == userProfile().unitId)
+        ))
+      );
+
+      allow list: if isAdmin() || isActiveLeader() || (
+        isActiveAccount() && (
+          existing().ownerId == request.auth.uid ||
+          (isActiveMember() && existing().unitId == userProfile().unitId)
+        )
+      );
+
+      allow create: if isVerifiedUser()
+        && isValidId(logId)
+        && isValidActivityLog(incoming())
+        && incoming().createdAt == request.time
+        && (
+          isAdmin() ||
+          isActiveLeader() ||
+          (isActiveMember() && incoming().unitId == userProfile().unitId) ||
+          (isActiveAccount() && incoming().unitId == '')
+        );
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(logId);
+    }
+
+    // Collection: /users/{userId}
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().email.lower() == request.auth.token.email.lower()
+        && incoming().active == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            incoming().role == 'member'
+            && (!('roles' in incoming()) || (incoming().roles.size() == 1 && incoming().roles[0] == 'member'))
+            && incoming().unitId == ''
+            && incoming().unitName == ''
+          ) ||
+          hasMatchingInvite(request.auth.token.email, incoming())
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().email == existing().email
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin()
+            && (userId != request.auth.uid || (incoming().role == existing().role && sameRoles(incoming(), existing()) && incoming().active == existing().active))
+            && (existing().email.lower() != 'tkien170298888@gmail.com' || (incoming().role == 'admin' && (!('roles' in incoming()) || 'admin' in incoming().roles) && incoming().active == true))
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'department', 'unitId', 'unitName',
+              'jobTitle', 'role', 'roles', 'active', 'updatedAt'
+            ])) ||
+          (request.auth.uid == userId
+            && (!existing().keys().hasAll(['active']) || existing().active == true)
+            && (!existing().keys().hasAll(['unitId', 'unitName', 'jobTitle', 'active']) || existing().unitId == '')
+            && incoming().active == true
+            && (
+              (incoming().role == existing().role && sameRoles(incoming(), existing()) && incoming().unitId == '' && incoming().unitName == '') ||
+              hasMatchingInvite(request.auth.token.email, incoming())
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'department', 'unitId', 'unitName', 'jobTitle', 'role', 'roles', 'active', 'updatedAt'
+            ])) ||
+          (request.auth.uid == userId
+            && existing().active == true
+            && incoming().role == existing().role
+            && sameRoles(incoming(), existing())
+            && incoming().active == existing().active
+            && incoming().unitId == existing().unitId
+            && incoming().unitName == existing().unitName
+            && incoming().department == existing().department
+            && incoming().jobTitle == existing().jobTitle
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin()
+        && isValidId(userId)
+        && userId != request.auth.uid
+        && existing().email.lower() != 'tkien170298888@gmail.com';
+    }
+
+    // Collection: /userInvites/{inviteId}
+    match /userInvites/{inviteId} {
+      allow get: if isVerifiedUser() && isValidId(inviteId) && (
+        isAdmin() ||
+        (isActiveAccount() && existing().email.lower() == request.auth.token.email.lower())
+      );
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(inviteId)
+        && isValidUserInvite(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(inviteId)
+        && isValidUserInvite(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().email == existing().email
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'unitId', 'unitName', 'jobTitle', 'role', 'roles', 'status', 'updatedAt'
+          ])) ||
+          (isActiveAccount()
+            && existing().email.lower() == request.auth.token.email.lower()
+            && existing().status == 'pending'
+            && incoming().status == 'claimed'
+            && incoming().role == existing().role
+            && sameRoles(incoming(), existing())
+            && incoming().unitId == existing().unitId
+            && incoming().unitName == existing().unitName
+            && incoming().jobTitle == existing().jobTitle
+            && incoming().displayName == existing().displayName
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(inviteId);
+    }
+
+    // Collection: /admins/{userId}
+    match /admins/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(userId)
+        && isValidAdminGrant(incoming())
+        && incoming().grantedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(userId) && userId != request.auth.uid;
+    }
+
+    // Collection: /storageConfigs/{configId}
+    match /storageConfigs/{configId} {
+      allow get: if isAdmin() && isValidId(configId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(configId)
+        && isValidStorageConfig(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(configId)
+        && isValidStorageConfig(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'googleSheets', 'googleDrive', 'supabase', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+
+    // Collection: /heroDisplayConfigs/{configId}
+    match /heroDisplayConfigs/{configId} {
+      allow get: if isValidId(configId) && (
+        configId == 'default' ||
+        isAdmin() ||
+        isActiveAccount()
+      );
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(configId)
+        && isValidHeroDisplayConfig(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(configId)
+        && isValidHeroDisplayConfig(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'glassBlurPx', 'glassOpacity', 'scrimOpacity', 'slideCropsJson', 'hiddenSlideIds', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+
+    // Collection: /heroSlides/{slideId}
+    match /heroSlides/{slideId} {
+      allow get: if isValidId(slideId) && (
+        isAdmin() ||
+        existing().active == true
+      );
+      allow list: if isAdmin() || existing().active == true;
+
+      allow create: if isAdmin()
+        && isValidId(slideId)
+        && isValidHeroSlide(incoming())
+        && incoming().active == true
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(slideId)
+        && isValidHeroSlide(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'alt', 'objectPosition', 'active', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(slideId);
+    }
+
+    // Collection: /unitDirectory/{userId} (Non-PII internal directory for task specialist assignment)
+    match /unitDirectory/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (
+        isAdmin() ||
+        isActiveLeader() ||
+        request.auth.uid == userId ||
+        (isActiveUnitLeader() && existing().unitId == userProfile().unitId)
+      );
+
+      allow list: if isAdmin() || isActiveLeader() || (
+        isActiveUnitLeader() && existing().unitId == userProfile().unitId
+      );
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUnitDirectory(incoming())
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            request.auth.uid == userId
+            && existsAfter(/databases/$(database)/documents/users/$(userId))
+            && getAfter(/databases/$(database)/documents/users/$(userId)).data.role == incoming().role
+            && sameRoles(getAfter(/databases/$(database)/documents/users/$(userId)).data, incoming())
+            && getAfter(/databases/$(database)/documents/users/$(userId)).data.unitId == incoming().unitId
+            && getAfter(/databases/$(database)/documents/users/$(userId)).data.active == incoming().active
+          )
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUnitDirectory(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'unitId', 'unitName', 'jobTitle', 'role', 'roles', 'active', 'updatedAt'
+        ])
+        && (
+          isAdmin() || (
+            request.auth.uid == userId
+            && existsAfter(/databases/$(database)/documents/users/$(userId))
+            && getAfter(/databases/$(database)/documents/users/$(userId)).data.role == incoming().role
+            && sameRoles(getAfter(/databases/$(database)/documents/users/$(userId)).data, incoming())
+            && getAfter(/databases/$(database)/documents/users/$(userId)).data.unitId == incoming().unitId
+            && getAfter(/databases/$(database)/documents/users/$(userId)).data.active == incoming().active
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+  }
+}

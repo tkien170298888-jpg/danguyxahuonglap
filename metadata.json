@@ -1,0 +1,6 @@
+{
+  "name": "Theo dõi nhiệm vụ Đảng ủy xã Hướng Lập",
+  "description": "Hệ thống theo dõi, đôn đốc thực hiện nhiệm vụ, đánh giá chỉ số hoàn thành và chỉ tiêu phát triển của Đảng ủy xã Hướng Lập, tỉnh Quảng Trị.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
